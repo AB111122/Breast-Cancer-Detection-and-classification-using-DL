@@ -1,197 +1,161 @@
 #!/usr/bin/env python3
-import argparse
-import hashlib
-from pathlib import Path
-import cloudpickle as pickle
-import matplotlib.pyplot as plt
-import torch
-from detectron2.engine import DefaultPredictor
 import os
-import cv2
+from pathlib import Path
 
-# Parameters
-# Change these
-model_path = "model.pth"
-cfg_path = "detectron.cfg.pkl"
-image_target_dims = [512, 512]
-threshold = 0.5
-# End of parameters
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from ultralytics import YOLO
 
-# Update paths to real
-script_dir = os.path.dirname(os.path.realpath(__file__))
-model_path = os.path.join(script_dir, model_path)
-cfg_path = os.path.join(script_dir, cfg_path)
 
-device = "cuda" if torch.cuda.is_available() else "cpu"
+DEFAULT_MODEL_PATH = "yolo26m.pt"
+MODEL_PATH = os.getenv("MODEL_PATH", DEFAULT_MODEL_PATH).strip() or DEFAULT_MODEL_PATH
+
+
+class ModelUnavailableError(RuntimeError):
+    """Raised when YOLO weights cannot be loaded or downloaded."""
 
 
 class Predictor:
     def __init__(self):
-        self.prediction_cache = {}
+        try:
+            self.conf_threshold = float(os.getenv("CONF_THRESHOLD", "0.25"))
+        except ValueError as exc:
+            raise ValueError("CONF_THRESHOLD must be a number between 0 and 1.") from exc
 
-        # Load model using source from checkpoint
-        with open(cfg_path, "rb") as f:
-            cfg = pickle.load(f)
-        cfg.MODEL.WEIGHTS = model_path
-        cfg.MODEL.DEVICE = device
-        self.predictor = DefaultPredictor(cfg)
+        if not 0 <= self.conf_threshold <= 1:
+            raise ValueError("CONF_THRESHOLD must be between 0 and 1.")
 
-    @staticmethod
-    def show_image(image):
-        plt.imshow(image)
-        plt.axis("off")
-        plt.show()
+        self.model_path = MODEL_PATH
+        self.using_default_weights = self.model_path == DEFAULT_MODEL_PATH
+        self.model = None
 
-    @staticmethod
-    def array_hash(array):
-        return hashlib.md5(array.tobytes()).hexdigest()
+    def _load_model(self):
+        if self.model is not None:
+            return self.model
 
-    def overlay_predictions(self, image, predictions, confidence_threshold=0.5):
-        height, width = image.shape[:2]
-        scale_factor = max(width, height) / 1000
-
-        pred_boxes = predictions["instances"].pred_boxes.tensor.cpu().numpy()
-        scores = predictions["instances"].scores.cpu().numpy()
-        pred_classes = predictions["instances"].pred_classes.cpu().numpy()
-
-        keep = scores >= confidence_threshold
-        filtered_boxes = pred_boxes[keep]
-        filtered_scores = scores[keep]
-        filtered_classes = pred_classes[keep]
-
-        for box, score, cls in zip(filtered_boxes, filtered_scores, filtered_classes):
-            x1, y1, x2, y2 = box
-            thickness = max(6, int(6 * scale_factor))
-            font_scale = max(0.5, 1 * scale_factor)
-            label = f"Class: {cls}, Score: {score:.2f}"
-
-            cv2.rectangle(
-                image,
-                (int(x1), int(y1)),
-                (int(x2), int(y2)),
-                color=(0, 0, 255),
-                thickness=thickness,
+        configured_path = Path(self.model_path)
+        if not configured_path.is_file() and self.model_path != DEFAULT_MODEL_PATH:
+            raise ModelUnavailableError(
+                f"Model weights were not found at '{self.model_path}'. "
+                "Set MODEL_PATH to an existing weights file."
             )
 
-            # Measure label size so we can do edge checks
-            (label_w, label_h), baseline = cv2.getTextSize(
-                label, cv2.FONT_HERSHEY_SIMPLEX, font_scale, thickness
-            )
-
-            # Flip label below the box if there isn't enough room above it
-            if int(y1) - label_h - baseline < 0:
-                label_y = int(y2) + label_h + baseline  # below bottom edge
+        try:
+            self.model = YOLO(self.model_path)
+        except Exception as exc:
+            if self.model_path == DEFAULT_MODEL_PATH:
+                reason = (
+                    "The pretrained yolo26m.pt weights are not available locally and "
+                    "could not be downloaded. Check your internet connection and try again."
+                )
             else:
-                label_y = int(y1) - baseline  # above top edge (default)
+                reason = f"The model weights at '{self.model_path}' could not be loaded."
+            raise ModelUnavailableError(f"{reason} Details: {exc}") from exc
 
-            # Clamp label horizontally so it doesn't run off the right edge
-            label_x = min(int(x1), width - label_w)
-            label_x = max(label_x, 0)
+        return self.model
 
-            cv2.putText(
-                image,
-                label,
-                (label_x, label_y),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                font_scale,
-                (255, 255, 0),
-                thickness,
-            )
-
-        return image
-
-    def predict(self, image):
-        predictions = self.predictor(image)
-        return predictions
-
-    def predict_with_cache(self, image):
-        image_hash = self.array_hash(image)
-        cached_prediction = self.prediction_cache.get(image_hash)
-        if cached_prediction:
-            return cached_prediction
-        else:
-            predictions = self.predict(image)
-            self.prediction_cache[image_hash] = predictions
-            return predictions
+    @staticmethod
+    def _class_name(names, class_id):
+        if isinstance(names, dict):
+            return str(names.get(class_id, class_id))
+        if isinstance(names, (list, tuple)) and 0 <= class_id < len(names):
+            return str(names[class_id])
+        return str(class_id)
 
     def infer(self, image, details=True):
-        predictions = self.predict_with_cache(image)
-        image_with_overlay = self.overlay_predictions(
-            image, predictions, confidence_threshold=threshold
+        if not isinstance(image, np.ndarray) or image.ndim != 3 or image.shape[2] != 3:
+            raise ValueError("Inference requires a decoded RGB image.")
+
+        model = self._load_model()
+        image_bgr = np.ascontiguousarray(image[:, :, ::-1])
+        results = model.predict(
+            source=image_bgr,
+            conf=self.conf_threshold,
+            verbose=False,
         )
+        if not results:
+            raise RuntimeError("The model returned no inference result.")
+
+        result = results[0]
+        predictions = self.convert_predictions_to_json(result)
+        image_with_overlay = self.overlay_predictions(image, predictions)
         if details:
-            predictions_json = self.convert_predictions_to_json(predictions)
-            return image_with_overlay, predictions_json
-        else:
-            return image_with_overlay
+            return image_with_overlay, predictions
+        return image_with_overlay
 
-    def convert_predictions_to_json(self, predictions):
-        """
-        Convert object detection predictions to a JSON-serializable format.
+    @staticmethod
+    def overlay_predictions(image, predictions):
+        output = Image.fromarray(image.copy())
+        draw = ImageDraw.Draw(output)
+        line_width = max(1, int(min(output.width, output.height) * 0.005))
+        font_size = max(12, int(min(output.width, output.height) * 0.03))
+        try:
+            font = ImageFont.truetype("arial.ttf", font_size)
+        except OSError:
+            font = ImageFont.load_default()
 
-        Args:
-            predictions (dict): The predictions dictionary containing `instances`.
+        for prediction in predictions:
+            box = prediction["box"]
+            x1, y1 = box["x_min"], box["y_min"]
+            x2, y2 = box["x_max"], box["y_max"]
+            draw.rectangle((x1, y1, x2, y2), outline="red", width=line_width)
 
-        Returns:
-            list: A list of JSON-serializable objects.
-        """
-        instances = predictions.get("instances", None)
-        if instances is None:
-            return []  # Return an empty list if `instances` is not present
+            label = f"{prediction['class_name']} {prediction['confidence']:.2f}"
+            text_box = draw.textbbox((0, 0), label, font=font)
+            text_height = text_box[3] - text_box[1]
+            label_y = max(0, y1 - text_height - 4)
+            draw.rectangle(
+                (x1, label_y, x1 + text_box[2] - text_box[0] + 6, label_y + text_height + 4),
+                fill="red",
+            )
+            draw.text((x1 + 3, label_y + 2), label, fill="white", font=font)
 
-        num_instances = len(instances)
-        boxes = (
-            instances.pred_boxes.tensor.cpu().numpy()
-            if hasattr(instances, "pred_boxes")
-            and hasattr(instances.pred_boxes, "tensor")
-            else None
-        )
-        scores = (
-            instances.scores.cpu().numpy() if hasattr(instances, "scores") else None
-        )
-        classes = (
-            instances.pred_classes.cpu().numpy()
-            if hasattr(instances, "pred_classes")
-            else None
-        )
+        return np.asarray(output)
 
+    def convert_predictions_to_json(self, result):
+        boxes = result.boxes
+        if boxes is None or len(boxes) == 0:
+            return []
+
+        xyxy = boxes.xyxy.cpu().tolist()
+        confidences = boxes.conf.cpu().tolist()
+        classes = boxes.cls.cpu().tolist()
         output = []
-        for i in range(num_instances):
-            prediction = {}
-            if boxes is not None and len(boxes) > i:
-                prediction["box"] = {
-                    "x_min": float(boxes[i][0]),
-                    "y_min": float(boxes[i][1]),
-                    "x_max": float(boxes[i][2]),
-                    "y_max": float(boxes[i][3]),
-                }
-            if scores is not None and len(scores) > i:
-                prediction["score"] = float(scores[i])
-            if classes is not None and len(classes) > i:
-                prediction["class"] = int(classes[i])  # Convert to plain integer
 
-            if prediction:  # Only add if there's at least one field
-                output.append(prediction)
+        for coordinates, confidence, class_value in zip(xyxy, confidences, classes):
+            class_id = int(class_value)
+            class_name = self._class_name(result.names, class_id)
+            x_min, y_min, x_max, y_max = (float(value) for value in coordinates)
+            output.append(
+                {
+                    "box": {
+                        "x_min": x_min,
+                        "y_min": y_min,
+                        "x_max": x_max,
+                        "y_max": y_max,
+                    },
+                    "class": class_id,
+                    "score": float(confidence),
+                    "category_id": class_id,
+                    "class_name": class_name,
+                    "confidence": float(confidence),
+                }
+            )
 
         return output
 
 
 if __name__ == "__main__":
-    # Input arguments
-    parser = argparse.ArgumentParser("Inference using model checkpoint")
+    import argparse
+
+    parser = argparse.ArgumentParser("Inference using YOLO26 weights")
     parser.add_argument("-i", "--image", required=True, help="Path to input image")
     parser.add_argument("-o", "--output", help="Output image path")
     args = parser.parse_args()
-    image_path = args.image
-    if args.output:
-        output_path = args.output
-    else:
-        image_path = Path(image_path)
-        output_path = image_path.with_stem(image_path.stem + "_out")
-        # cv2 doesn't like Path objects as filename apparently
-        image_path, output_path = str(image_path), str(output_path)
-    # Infer
-    image = cv2.imread(image_path)
+
+    with Image.open(args.image) as source_image:
+        image = np.asarray(source_image.convert("RGB"))
     predictor = Predictor()
-    output_image = Predictor.infer(image)
-    Predictor.show_image(output_image)
+    output_image, _ = predictor.infer(image)
+    output_path = args.output or str(Path(args.image).with_stem(Path(args.image).stem + "_out"))
+    Image.fromarray(output_image).save(output_path)

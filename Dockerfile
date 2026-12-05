@@ -14,14 +14,18 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
-RUN pip install --break-system-packages torch torchvision torchaudio
+RUN pip install --break-system-packages torch torchvision
+
+EXPOSE 33517
 
 # Make sure necessary libraries are present for fully functional python scripts
 RUN apt update
 RUN apt-get install -y software-properties-common
 RUN add-apt-repository universe
 RUN apt-get update
-RUN apt-get install -y ffmpeg libsm6 libxext6 libmagic1
+RUN apt-get install -y ffmpeg libsm6 libxext6
+# [FYP-LATER] DICOM conversion requires libmagic1 — uncomment to re-enable
+# RUN apt-get install -y libmagic1
 
 # Our required modules
 COPY requirements.txt /

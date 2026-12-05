@@ -6,11 +6,14 @@ import threading
 
 scripts_to_run = [
     ("Image inference server", "webapp/web.py", []),
-    ("X-AI (classification) server", "classification_model.py", ["-c", "api"]),
-    ("LLM chatbot server", "llm/llm_api_server.py", []),
-    ("DICOM to JPEG converter server", "dicom_to_jpeg_api.py", []),
-    ("Hash router server", "hash_router.py", []),
-    ("Watchdog for DICOM folder", "watch_images_dir.py", [])
+    # [FYP-LATER] XAI/classification API is not needed for the detection UI — uncomment to re-enable
+    # ("X-AI (classification) server", "classification_model.py", ["-c", "api"]),
+    # [FYP-LATER] DICOM converter is not part of the current raster-image demo — uncomment to re-enable
+    # ("DICOM to JPEG converter server", "dicom_to_jpeg_api.py", []),
+    # [FYP-LATER] Hash router is an optional integration service — uncomment to re-enable
+    # ("Hash router server", "hash_router.py", []),
+    # [FYP-LATER] DICOM folder watcher is an optional integration service — uncomment to re-enable
+    # ("Watchdog for DICOM folder", "watch_images_dir.py", [])
 ]
 
 processes = []

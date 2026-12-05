@@ -6,6 +6,47 @@ Mammography Mass Detection using Artificial Intelligence;
 <p style='text-align: justify;'>Using this project you will be able to train a model on mammography images for suspicious mass detection, deploy a simple web application for inference, and use several tools and API with custom features made for use in larger projects.</p>
 <p style='text-align: justify;'>It started first as a research project training a deep learning model on InBreast, CBIS-DDSM, MIAS datasets of public labeled mammography images. As the results were promising, we decided to expand the project and to implement tools and API services for local integration with current clinical applications. We gathered local labeled mammography images and made possible the use of customized AI in local hospitals.</p>
 
+## FYP detection UI quick start (YOLO26m)
+
+The demo runs the Ultralytics YOLO26m detector in the web app at `http://127.0.0.1:33517`. On its first inference, Ultralytics downloads `yolo26m.pt` if it is not already available. Internet access is required for that first download.
+
+The default weights are general-purpose pretrained weights, **not breast-cancer-trained**. They demonstrate the upload/inference/display flow only and must not be used to interpret mammograms. TODO: set `MODEL_PATH` to your own fine-tuned `best.pt`.
+
+### Windows PowerShell
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python webapp\web.py
+```
+
+### Linux
+```bash
+python3.14 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python webapp/web.py
+```
+
+Open `http://127.0.0.1:33517`, or check the API from another terminal:
+
+```powershell
+curl.exe http://127.0.0.1:33517/api/v1/health
+$response = curl.exe -sS -X POST -F "file=@demo/webapp.png" http://127.0.0.1:33517/api/v1/predict | ConvertFrom-Json
+$response.status
+$response.data.predictions | Select-Object class_name, confidence
+```
+
+```bash
+curl http://127.0.0.1:33517/api/v1/health
+curl -sS -X POST -F "file=@demo/webapp.png" http://127.0.0.1:33517/api/v1/predict -o prediction.json
+python -c "import json; r=json.load(open('prediction.json')); print(r['status'], r['message'], r['data']['predictions'])"
+```
+
+`demo/webapp.png` is only a smoke-test image for upload/decode/inference; it is not a mammogram.
+
 ## Publication 📄
 
 This work is described in the following publication:
@@ -42,7 +83,6 @@ If you use this repository or its associated methods in your research, please ci
   * [Hash Router](#hash-router)
   * [Watch Folder API](#watch-folder-api)
 - [Explainable AI (XAI) Model & API](#explainable-ai-xai-model--api)
-- [LLM (Chatbot) API](#llm-chatbot-api)
 - [YOLO](#yolo)
   * [Training](#training)
   * [Prediction](#prediction)
@@ -299,33 +339,15 @@ curl -X POST -F "file=@test/images/20586986.jpg" http://localhost:33519/predict 
 
 ---
 
-# LLM (Chatbot) API 💬
-* **Setup config**  
-Inside llm/ directory, create _'config.json'_ based on _'config.json.default'_ template.
-  
-
-* **Run & Test LLM API**
-```bash
-python llm/llm_api_server.py
-
-curl -X POST http://localhost:33518/generate-response \                  
--H "Content-Type: application/json" \
--d '{
-  "prompt": "What is BI-RADS 4?", "predictions": "Some preds"
-}'
-```
-
----
 # YOLO ⚡
 ## Training 🏋️‍♀️
-* Install Ultralytics
+* Install the pinned Ultralytics release with YOLO26 support
 ```bash
-pip install ultralytics
+pip install ultralytics==8.4.227
 ```
-* Train your desired YOLO model
+* Convert datasets with `convert_dataset.py` to generate `dataset.yaml`, then train YOLO26m
 ```bash
-yolo train data=dataset.yaml model=yolov8n
-
+yolo train data=dataset.yaml model=yolo26m.pt epochs=100 imgsz=640
 ```
 ## Prediction 🚀
 Example of prediction using YOLO ultralytics framework:

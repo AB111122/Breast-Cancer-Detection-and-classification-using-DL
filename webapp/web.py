@@ -2,10 +2,10 @@ import json
 import numpy as np
 from flask import Flask, render_template, request, jsonify
 from flask_cors import CORS
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 import io
 import base64
-from infer import Predictor
+from infer import ModelUnavailableError, Predictor
 from waitress import serve
 
 # Host and port for waitress server
@@ -21,6 +21,27 @@ CORS(app, resources={r"/*": {"origins": "*"}})
 ALLOWED_EXTENSIONS = {'jpg', 'jpeg', 'png', 'nrrd'}
 
 predictor = Predictor()
+
+if predictor.using_default_weights:
+    app.logger.warning(
+        "Using pretrained yolo26m.pt weights; these are not breast-cancer-trained. "
+        "TODO: set MODEL_PATH to fine-tuned breast-cancer weights."
+    )
+
+
+class InvalidImageError(ValueError):
+    """Raised when an uploaded file cannot be decoded as an image."""
+
+
+def api_error_response(error, prefix=""):
+    message = f"{prefix}{error}" if prefix else str(error)
+    if isinstance(error, InvalidImageError):
+        status_code = 400
+    elif isinstance(error, ModelUnavailableError):
+        status_code = 503
+    else:
+        status_code = 500
+    return jsonify({"status": "error", "message": message}), status_code
 
 
 def allowed_file(filename):
@@ -75,10 +96,15 @@ def draw_boxes(image, annotations):
 
 
 def process_image(file, gt_file=None, gt_json=None, infer_model=True):
-    global predictor
-
-    img = Image.open(file)
-    img = img.convert('RGB')
+    try:
+        file.stream.seek(0)
+        with Image.open(file.stream) as source_image:
+            source_image.load()
+            img = source_image.convert('RGB')
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise InvalidImageError(
+            "This upload could not be decoded as an image. Please upload a valid JPG, JPEG, or PNG file."
+        ) from exc
 
     output = io.BytesIO()
     img.save(output, format='JPEG')
@@ -164,7 +190,7 @@ def predict():
             }
             return jsonify(response), 200
         except Exception as e:
-            return jsonify({"status": "error", "message": str(e)}), 500
+            return api_error_response(e)
     else:
         gt_file = request.files.get('gt_file')
         gt_json = None
@@ -182,10 +208,13 @@ def predict():
                 result = process_image(file, gt_json=gt_json, infer_model=True)
                 results.append({
                     "filename": file.filename,
+                    "original_image": result['original_image'],
+                    "ground_truth_image": result['ground_truth_image'],
+                    "inferred_image": result['inferred_image'],
                     "predictions": result['predictions']
                 })
             except Exception as e:
-                return jsonify({"status": "error", "message": f"Error processing {file.filename}: {str(e)}"}), 500
+                return api_error_response(e, prefix=f"Error processing {file.filename}: ")
 
         response = {
             "status": "success",
@@ -220,7 +249,7 @@ def ground_truth():
             }
             return jsonify(response), 200
         except Exception as e:
-            return jsonify({"status": "error", "message": str(e)}), 500
+            return api_error_response(e)
 
     return jsonify({"status": "error", "message": "Invalid file format"}), 400
 

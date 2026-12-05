@@ -103,6 +103,11 @@
 <body>
 <div class="container">
     <h2 class="center-align">Breast Cancer Detection</h2>
+    <div class="card-panel amber lighten-4">
+        <strong>Model limitation:</strong> The default <code>yolo26m.pt</code> weights are pretrained on general
+        images and are <strong>not breast-cancer-trained</strong>. TODO: set <code>MODEL_PATH</code> to your
+        fine-tuned breast-cancer weights before interpreting detections.
+    </div>
     <div class="row">
         <form class="col s12" method="post" enctype="multipart/form-data">
             <div class="row">
@@ -155,7 +160,7 @@
                             <div class="predictions-list">
                                 <h6>Predictions:</h6>
                                 {% for pred in result.predictions %}
-                                    <p>Category: {{ pred.category_id }}, Score: {{ "%.2f"|format(pred.score) }}</p>
+                                    <p>{{ pred.class_name }} — Confidence: {{ "%.2f"|format(pred.confidence) }}</p>
                                 {% endfor %}
                             </div>
                         {% else %}
