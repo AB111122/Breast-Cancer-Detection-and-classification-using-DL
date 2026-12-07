@@ -1,0 +1,49 @@
+# Core FYP detection UI dependencies
+flask
+flask-cors
+pillow
+waitress
+numpy
+ultralytics==8.4.227
+torch
+torchvision
+opencv-python
+PyYAML
+scipy
+tqdm
+requests
+
+# [FYP-LATER] Dataset conversion, DICOM utilities, folder watcher, and augmentation dependencies — uncomment to re-enable
+# watchdog
+# xmltodict
+# pydicom
+# pandas
+# albumentations
+# python-magic
+# imageio
+# patch
+# argparse
+# uri-template
+# configparser
+# HTMLParser
+# wheel
+# ipywidgets
+# ipython
+
+# [FYP-LATER] Classification/XAI and legacy visualization dependencies — uncomment to re-enable
+# torchaudio
+# cloudpickle
+# matplotlib
+# prompt_toolkit
+# seaborn
+# scikit-learn
+# torchcam
+# pytorch-lightning
+# typing_extensions
+
+# [FYP-LATER] Radiomics and 3D-processing dependencies — uncomment to re-enable
+# SimpleITK
+# scikit-image
+
+# [FYP-LATER] Detectron2 is for the preserved Faster R-CNN tools, not the YOLO web demo — uncomment to re-enable
+# git+https://github.com/facebookresearch/detectron2.git

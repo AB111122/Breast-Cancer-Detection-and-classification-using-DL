@@ -1,0 +1,27 @@
+version: '3.8'
+
+services:
+  mammo:
+    build: .
+    ports:
+      - "33517:33517"
+      # [FYP-LATER] Optional legacy service ports — uncomment to re-enable
+      # - "3000-3006:3000-3006"
+      # - "33516:33516"
+      # - "33519:33519"
+      # - "33521:33521"
+      # - "33522:33522"
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+    working_dir: "/breast_cancer_detection"
+    volumes:
+      - ./:/breast_cancer_detection
+    command: "bash -c 'python start_api_services.py || sleep infinity'"
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
