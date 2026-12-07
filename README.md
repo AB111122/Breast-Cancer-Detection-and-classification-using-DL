@@ -1,18 +1,28 @@
-# Breast Cancer Detection 🎗️
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)
-![PyTorch](https://img.shields.io/badge/PyTorch-%23EE4C2C.svg?style=for-the-badge&logo=PyTorch&logoColor=white)
-Mammography Mass Detection using Artificial Intelligence;  
-<p style='text-align: justify;'>Using this project you will be able to train a model on mammography images for suspicious mass detection, deploy a simple web application for inference, and use several tools and API with custom features made for use in larger projects.</p>
-<p style='text-align: justify;'>It started first as a research project training a deep learning model on InBreast, CBIS-DDSM, MIAS datasets of public labeled mammography images. As the results were promising, we decided to expand the project and to implement tools and API services for local integration with current clinical applications. We gathered local labeled mammography images and made possible the use of customized AI in local hospitals.</p>
+# AI-Assisted Breast Cancer Detection and Classification
 
-## FYP detection UI quick start (YOLO26m)
+Bahria University Final Year Project. This repository currently implements the **preprocessing and YOLO26m tumor-detection stages**, with a Flask web demo for inference and evaluation results. The model-performance page reads only metrics and plots created by the evaluation command; it does not invent placeholder scores.
 
-The demo runs the Ultralytics YOLO26m detector in the web app at `http://127.0.0.1:33517`. On its first inference, Ultralytics downloads `yolo26m.pt` if it is not already available. Internet access is required for that first download.
+> **Medical disclaimer:** Decision-support prototype, not a medical diagnosis. Do not use its output for clinical decisions.
 
-The default weights are general-purpose pretrained weights, **not breast-cancer-trained**. They demonstrate the upload/inference/display flow only and must not be used to interpret mammograms. TODO: set `MODEL_PATH` to your own fine-tuned `best.pt`.
+## Pipeline status
+
+| Stage | Status | Scope |
+|---|---|---|
+| Preprocessing | Active | Resize, min-max normalization, optional CLAHE |
+| Tumor detection | Active | YOLO26m inference, training, validation and test evaluation |
+| Tumor segmentation | Planned — `[FYP-LATER]` | U-Net placeholder only |
+| Classification | Planned — `[FYP-LATER]` | DenseNet121 placeholder only |
+| Explainability | Planned — `[FYP-LATER]` | Grad-CAM placeholder only |
+| Reporting | Planned — `[FYP-LATER]` | Report-generation placeholder only |
+
+The chatbot and optional legacy services are not part of the active demo. YOLO26 is retained; the active dependency is `ultralytics==8.4.227`.
+
+## Quick start
+
+Python 3.11 is the project runtime. Create a virtual environment and install the repository requirements from the project root.
 
 ### Windows PowerShell
+
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -22,6 +32,7 @@ python -m app.web
 ```
 
 ### Linux
+
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
@@ -30,353 +41,166 @@ python -m pip install -r requirements.txt
 python -m app.web
 ```
 
-Open `http://127.0.0.1:33517`, or check the API from another terminal:
+Open [http://127.0.0.1:33517](http://127.0.0.1:33517). The app can use a CPU; a compatible NVIDIA/PyTorch CUDA setup is optional for faster training and inference. Ultralytics may need internet access to download `yolo26m.pt` if it is not already present.
+
+### Model weights and configuration
+
+The default `yolo26m.pt` checkpoint is pretrained on COCO general-purpose images, **not breast-cancer-trained**. It is suitable only for checking the upload and inference flow. The UI displays a warning while those weights are active.
+
+After training, `src.detection.train` saves the best checkpoint to `models/best.pt`. Configure the app from the repository root:
+
+```powershell
+$env:MODEL_PATH = "models\best.pt"
+$env:CONF_THRESHOLD = "0.25"
+$env:IOU_THRESHOLD = "0.7"
+$env:IMGSZ = "640"
+$env:PREPROCESS = "false"
+python -m app.web
+```
+
+```bash
+export MODEL_PATH="models/best.pt"
+export CONF_THRESHOLD="0.25"
+export IOU_THRESHOLD="0.7"
+export IMGSZ="640"
+export PREPROCESS="false"
+python -m app.web
+```
+
+`MODEL_PATH` defaults to `yolo26m.pt`; `CONF_THRESHOLD` defaults to `0.25`, `IOU_THRESHOLD` to `0.7`, `IMGSZ` to `640`, and `PREPROCESS` to `false`. The Detect page lets each request override confidence and preprocessing. Preprocessing applies resize, min-max normalization, and CLAHE. Ultralytics handles non-maximum suppression.
+
+## Dataset preparation
+
+The converter expects the raw datasets arranged under `datasets/` as follows:
+
+```text
+datasets/
+├── INbreast Release 1.0/
+│   ├── AllXML/
+│   ├── AllDICOMs/
+│   └── INbreast.csv
+├── CBIS-DDSM/
+│   ├── csv/
+│   └── jpeg/
+└── all-mias/
+    ├── Info.txt
+    └── mdb*.pgm
+```
+
+The project’s converter supports [INbreast](https://www.kaggle.com/datasets/ramanathansp20/inbreast-dataset), [CBIS-DDSM](https://www.kaggle.com/datasets/awsaf49/cbis-ddsm-breast-cancer-image-dataset), and [MIAS](https://www.kaggle.com/datasets/kmader/mias-mammography). Obtain each dataset under its own terms and place its extracted files in the expected layout above before converting.
+
+Run the converter from the repository root:
+
+```powershell
+python -m scripts.convert_dataset --mode yolo
+```
+
+```bash
+python -m scripts.convert_dataset --mode yolo
+```
+
+The script asks whether to use `mass_low` and `mass_high` classes. Answer `n` for the default single class, `mass`; answer `y` for two classes, `mass_low` and `mass_high`. The converter’s source also supports `calcification` if its `chosen_classes` setting is changed, but that is not enabled by default. It randomly splits images into train/validation/test at 80/10/10 and enables offline augmentation in the script. The split is not seeded, so a fresh conversion may produce different membership. Do not regenerate splits between training and final evaluation.
+
+The YOLO conversion creates `dataset.yaml` and the split folders and labels:
+
+```text
+dataset.yaml
+train/images/   train/labels/
+val/images/     val/labels/
+test/images/    test/labels/
+```
+
+Generated datasets, labels and model weights are git-ignored. Check that `dataset.yaml` and all three image/label splits exist before training.
+
+## Train and evaluate
+
+Train YOLO26m (defaults: 100 epochs, 640px images, batch 16):
+
+```powershell
+python -m src.detection.train --data dataset.yaml --epochs 100 --imgsz 640 --batch 16 --device 0 --project runs/detect --name train
+```
+
+Use `--device cpu` when no CUDA GPU is available. The command writes Ultralytics run outputs under `runs/`, copies the best checkpoint to `models/best.pt`, and records training metadata in `results/training.json`.
+
+Evaluate the saved checkpoint on **both** validation and test splits:
+
+```powershell
+python -m src.detection.evaluate --data dataset.yaml --model models/best.pt --device 0
+```
+
+Evaluation writes real precision, recall, F1, mAP@0.5, mAP@0.5:0.95, per-class AP, image counts, inference timing, model/dataset metadata and date to `results/metrics.json`. Available Ultralytics plots are copied to `results/plots/`. The web UI does not show performance values until that metrics file exists.
+
+## Web pages
+
+- **Detect** — single or multiple JPG/JPEG/PNG uploads, confidence slider, preprocessing toggle, loading state, original/annotated comparison, per-detection class/confidence/box table, count and inference time.
+- **Model performance** — validation and test metric cards, per-class AP, model/dataset/split information, and available training/evaluation plots with click-to-enlarge. If no evaluated metrics exist, it shows an explicit empty state.
+- **Pipeline / About** — current stages and clearly marked `[FYP-LATER]` placeholders, project information, and the medical disclaimer.
+
+## API
+
+With the app running:
 
 ```powershell
 curl.exe http://127.0.0.1:33517/api/v1/health
-$response = curl.exe -sS -X POST -F "file=@demo/webapp.png" http://127.0.0.1:33517/api/v1/predict | ConvertFrom-Json
-$response.status
-$response.data.predictions | Select-Object class_name, confidence
+curl.exe -sS -X POST -F "file=@demo\webapp.png" -F "conf_threshold=0.25" -F "preprocess=false" http://127.0.0.1:33517/api/v1/predict
+curl.exe http://127.0.0.1:33517/api/v1/metrics
 ```
 
 ```bash
 curl http://127.0.0.1:33517/api/v1/health
-curl -sS -X POST -F "file=@demo/webapp.png" http://127.0.0.1:33517/api/v1/predict -o prediction.json
-python -c "import json; r=json.load(open('prediction.json')); print(r['status'], r['message'], r['data']['predictions'])"
+curl -sS -X POST -F "file=@demo/webapp.png" -F "conf_threshold=0.25" -F "preprocess=false" http://127.0.0.1:33517/api/v1/predict
+curl http://127.0.0.1:33517/api/v1/metrics
 ```
 
-`demo/webapp.png` is only a smoke-test image for upload/decode/inference; it is not a mammogram.
+`/api/v1/health` returns service status. `/api/v1/predict` returns original and annotated images as base64, detections, and inference time; repeat the `file` field to submit multiple images. Preprocessing and confidence are optional multipart form fields. `/api/v1/metrics` returns the contents of `results/metrics.json`; before evaluation it returns HTTP 404 with an explanatory JSON message. The existing `/api/v1/ground-truth` endpoint remains available for its prior annotation-visualization workflow.
 
-## Publication 📄
+`demo/webapp.png` is a UI/API smoke-test asset, not a mammogram or evaluation sample.
 
-This work is described in the following publication:
+## Project structure
 
-> Monajemi Mamaghani et al. (2026). A novel hierarchical transfer learning to enhance breast cancer detection on screening mammography using deep learning. *Physical and Engineering Sciences in Medicine*. https://doi.org/10.1007/s13246-026-01781-9
-
-If you use this repository or its associated methods in your research, please cite the paper:
-
-```bibtex
-@article{monajemi2026novel,
-  author  = {Monajemi Mamaghani et al.},
-  title   = {A novel hierarchical transfer learning to enhance breast cancer detection on screening mammography using deep learning},
-  journal = {Physical and Engineering Sciences in Medicine},
-  year    = {2026},
-  doi     = {10.1007/s13246-026-01781-9}
-}
+```text
+app/                  Flask routes, templates, CSS and JavaScript
+src/
+  preprocessing/      Resize, normalization and CLAHE
+  detection/          YOLO26 predictor, training, evaluation and dataset helpers
+  segmentation/       [FYP-LATER] U-Net placeholder
+  classification/     [FYP-LATER] DenseNet121 placeholder
+  explainability/     [FYP-LATER] Grad-CAM placeholder
+  reporting/          [FYP-LATER] report-generation placeholder
+scripts/              Dataset conversion, augmentation, filters and visualization
+legacy/               Preserved upstream tools not used by the active demo
+models/               Git-ignored weights; put trained best.pt here
+results/              Evaluation metrics and plots, generated by evaluate.py
+docs/                 Project documentation and UI screenshots
+tests/                Focused preprocessing, detection and web tests
 ```
 
-# Table of Contents 📖
-- [Features](#features)
-- [Prerequisites](#prerequisites)
-- [Datasets](#datasets)
-  * [Download](#download)
-  * [Visualizer](#visualizer)
-- [Usage](#usage)
-- [Detectron (Faster R-CNN)](#detectron--faster-r-cnn-)
-  * [Train](#train)
-  * [Predict](#predict)
-  * [Evaluate](#evaluate)
-  * [Web Application](#web-application)
-- [API Services](#api-services)
-  * [Object Detection API](#object-detection-api)
-  * [DICOM to JPEG](#dicom-to-jpeg)
-  * [Hash Router](#hash-router)
-  * [Watch Folder API](#watch-folder-api)
-- [Explainable AI (XAI) Model & API](#explainable-ai-xai-model--api)
-- [YOLO](#yolo)
-  * [Training](#training)
-  * [Prediction](#prediction)
-  
-# Prerequisites 🛠️
-* Nvidia CUDA drivers
-  * Install a PyTorch compatible version of CUDA from:
-    * Your Linux repository
-    ```bash
-    apt install nvidia-cuda-toolkit
-    ```
-    * NVIDIA website for Windows and Linux
-      * [Link to download page](https://developer.nvidia.com/cuda-downloads)
-* Pytorch with CUDA support
-  * Visit [PyTorch website](https://pytorch.org/get-started/locally/) for more information
+## Screenshots
 
-The two above must be installed __manually__ or else will break installation of other requirements later on.
-* Libmagic
-  * Linux (Ubuntu/Debian)
-  ```bash
-  sudo apt install libmagic1
-  ```
-  * Windows
-  ```commandline
-  pip install python-magic-bin
-  ```
+Screenshots are captured from the running UI:
 
-* (optional) If you're going to run inside docker, install nvidia-container-toolkit on host. The following is how you install it on Linux:
-  ```bash
-  sudo apt install nvidia-container-toolkit
-  ```
+| Page | Screenshot |
+|---|---|
+| Detect | [docs/screenshots/detect.png](docs/screenshots/detect.png) |
+| Model performance | [docs/screenshots/performance.png](docs/screenshots/performance.png) |
+| Pipeline / About | [docs/screenshots/pipeline.png](docs/screenshots/pipeline.png) |
 
-# Datasets 📊
+The performance screenshot shows the real no-evaluation empty state when no `results/metrics.json` is available.
 
-Supported datasets:
-* InBreast
-* CBIS-DDSM (Curated Breast Imaging Subset of DDSM)
-* MIAS (Mammography Image Analysis Society)
+## Tests
 
-Supported models:
-* Generally supported models
-  * Faster R-CNN (Detectron)
-  * YOLO
-  * Any model that supports YOLO / COCO style dataset
-* Customized [UaNet](https://github.com/uci-cbcl/UaNet/) for 2D mammography images
+Run the focused automated suite:
 
-## Download ⬇️
-### Google Colab
-* Use download_datasets_colab.ipynb jupyter notebook in Google Colab to download all datasets.
-* You will need to upload your _'kaggle.json'_ when the notebook gives you an upload dialog.
-* After logging in to kaggle, you can get your kaggle json in API section of https://www.kaggle.com/settings.
-* The notebook will clone this repository and download all datasets.
-### Manual
-Dataset links:
-* https://www.kaggle.com/datasets/ramanathansp20/inbreast-dataset
-* https://www.kaggle.com/datasets/awsaf49/cbis-ddsm-breast-cancer-image-dataset
-* https://www.kaggle.com/datasets/kmader/mias-mammography
-
-Download the above datasets and after cloning this repository, create the following directories:
-* breast_cancer_detection/
-  * datasets/
-    * all-mias/
-      * mdb001.pgm
-      * ...
-    * CBIS-DDSM/
-      * csv/
-      * jpeg/
-    * INbreast Release 1.0/
-      * AllDICOMs/
-      * ...
-
-Copy datasets to directories accordingly.
-
-## Visualizer 🖼️
-After converting the datasets to COCO / YOLO style in the next section (Usage),
-you may visualize the standardized dataset using the following methods.
-### COCO Style dataset
-```bash
-python -m scripts.visualizer -m coco -d train/images -l train.json
-```
-### YOLO Style dataset
-```bash
-python -m scripts.visualizer -m yolo -d train/images -l train/labels
+```powershell
+python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-![](demo/visualizer.png)
+## Credits and license
 
-# Usage 🚀
-**1. Clone this repository**
-```bash
-git clone https://github.com/monajemi-arman/breast_cancer_detection
-```
-**2. Install prerequisites**
-```bash
-cd breast_cancer_detection
-pip install --no-build-isolation -r requirements.txt
-```
-**3. Download the following datasets**  
-https://www.kaggle.com/datasets/ramanathansp20/inbreast-dataset  
-https://wiki.cancerimagingarchive.net/pages/viewpage.action?pageId=22516629  
-https://www.kaggle.com/datasets/kmader/mias-mammography  
+This project is forked from [monajemi-arman/breast_cancer_detection](https://github.com/monajemi-arman/breast_cancer_detection). The upstream MIT `LICENSE` is retained; legacy modules are preserved under `legacy/`.
 
-**4. Move dataset files**  
-First create 'datasets' directory:
-```bash
-mkdir datasets/
-```
-Then, extract and move the files to this directory so as to have the following inside datasets/:  
-* INbreast Release 1.0/
-* CBIS-DDSM/
-* all-mias/
+The upstream research is described in:
 
-**5. Convert datasets to YOLO (and COCO) format**
-```bash
-python -m scripts.convert_dataset
-```
-After completion, images/, labels/, dataset.yaml, annotations.json would be present in the working directory. 
+> Monajemi Mamaghani et al. (2026). “A novel hierarchical transfer learning to enhance breast cancer detection on screening mammography using deep learning.” *Physical and Engineering Sciences in Medicine*. [https://doi.org/10.1007/s13246-026-01781-9](https://doi.org/10.1007/s13246-026-01781-9)
 
-**6. (optional) Apply additional filters to images**  
-If necessary, you may apply these filters to images using our script: _canny, clahe, gamma, histogram, unsharp  
-You may enter one of the above filters in command line (-f). 
-```bash
-python -m scripts.filters -i PATH_TO_IMAGE_DIRECTORY -o OUTPUT_IMAGE_DIRECTORY -f FILTER_NAME
-```
-# [FYP-LATER] Detectron (Faster R-CNN) 🧠
-## Train 🚂
-The purpose of detectron.py is to train and evaluate a Faster R-CNN model and predict using detectron2 platform.
-```bash
-python -m legacy.detectron -c train
-```
-## Predict 🔮
-* Visualize model prediction
-* Show ground truth and labels
-* Filter predictions by confidence score
-```bash
-# After training is complete
-python -m legacy.detectron -c predict -w output/model_final.pth -i <image path>
-# -w: path to model weights
-```
-![detectron prediction visualizer](demo/detectron_predict_visualize.png)
-
-## [FYP-LATER] Legacy Detectron Web Application 🌐
-### Usage
-1. Run train step as explained above
-2. Copy 'detectron.cfg.pkl' and the last model checkpoint to app/model.pth.
-\* Last model checkpoint file name is written in output/last_checkpoint
-3. Run the following:
-```bash
-python -m app.web
-```
-4. Then visit http://127.0.0.1:33517
-  
-![object detection webapp](demo/webapp.png)
-
-## Evaluate ✅
-### Evaluation using COCOEvaluator
-* Calculate mAP
-* Uses test dataset by default
-```bash
-python -m legacy.detectron -c evaluate -w output/model_final.pth
-```
-![](demo/pr_curve.jpg)
-### Save predictions in COCO style JSON (optional)
-* Suitable for later offline metrics calculation
-* All predictions of the test dataset will be written to predicions.json
-* Follows COCO format
-```bash
-python -m legacy.detectron -c evaluate_test_to_coco -w output/model_final.pth
-```
-
-# Detection API and [FYP-LATER] Legacy Services 🔌
-Over time, this project has grown in size and the following services were added:
-
-## Object Detection API 🎯 
-This service is behind the webapp as discussed above. Returns detection model results.
-```bash
-# Run server
-python -m app.web
-
-# Get predictions
-curl -X POST \
-  -F "file=@input.jpg" \
-  http://localhost:33517/api/v1/predict \
-  | jq -r '.data.inferred_image' | base64 --decode > prediction.jpg
-  
-# You may also pass several files for batch prediction
-curl -X POST \
-  -F "file=@sample1.jpg" \
-  -F "file=@sample2.jpg" \
-  http://localhost:33517/api/v1/predict  # Returns prediction array
-```
-
-## [FYP-LATER] DICOM to JPEG 🖼️➡️📸
-This services supports DICOM in two forms, compressed (gz) or uncompressed (dcm). The file suffix is not important, it automatically checks file type from content to determine whether the file is compressed or not.
-```bash
-curl -X POST -F 'file=@PATH_TO_FILE' http://localhost:33521/upload
-```
-
-## [FYP-LATER] Hash Router 🔗
-In larger projects, in order to prevent repeated image uploads, one first converts the DICOM image to JPEG using the previous API, and then uses the resulting hash id in this router so as not to require a repeated upload of the image for use in each service.  
-The hash router would read the provided hash id and load the image before sending the request to the target API. You pass the hash in both `hash: ...` and `data['file']` in the request to the hash router. (as demonstrated below)
-```bash
-curl -X POST "http://localhost:33516/route" \
-     -H "Content-Type: application/json" \
-     -d '{
-          "hash": "ee4daa5e0a8065c4d51be25ef233cdd276bca34de5a36ebc3406c8a82dd41c2a",
-          "data": { 
-              "file": "ee4daa5e0a8065c4d51be25ef233cdd276bca34de5a36ebc3406c8a82dd41c2a"
-          },
-          "endpoint": "http://localhost:33517/api/v1/predict"
-     }'
-
-```
-
-## [FYP-LATER] Watch Folder API 👀
-This service watches a specific directory (`watch_folder`) for new DICOM images, converts them to JPEG using `dicom_to_jpeg` API, and returns the paths. This is particularly useful in `hash_router`.
-```bash
-#List images
-#All
-curl "http://localhost:33522/images"
-#By page
-curl "http://localhost:33522/images?count=10&page=1"
-
-#Get original filename from hash
-curl "http://localhost:33522/hash_to_original?hash=b3244f7af…" {"original_filename":"something.dcm"}
-```
-
-# [FYP-LATER] Explainable AI (XAI) Model & API ✨
-First you must train classification model on the data.  
-The datasets contain data suitable for object detection. Therefore, you must first convert into classification dataset:
-* **Convert dataset for classification**
-```bash
-python -m legacy.coco_to_classification train.json train_class.json
-```
-* **Train classification model** 
-```bash
-python -m legacy.classification_model -a train_class.json -d train/images --save_dir classification_output -c train
-```
-
-* **Generate XAI**
-```bash
-python -m legacy.classification_model --save_dir classification_output -c predict -i train/images/cb_1.jpg
-```
-
-* **Run & Test API**
-```bash
-python -m legacy.classification_model --save_dir classification_output -c api
-
-# Save sample to heatmap.jpg
-curl -X POST -F "file=@test/images/20586986.jpg" http://localhost:33519/predict | jq -r '.activation_map' | base64 -d >~/heatmap.jpg
-```
-
----
-
-# YOLO ⚡
-## Training 🏋️‍♀️
-* Install the pinned Ultralytics release with YOLO26 support
-```bash
-pip install ultralytics==8.4.227
-```
-* Convert datasets with `convert_dataset.py` to generate `dataset.yaml`, then train YOLO26m
-```bash
-yolo train data=dataset.yaml model=yolo26m.pt epochs=100 imgsz=640
-```
-## Prediction 🚀
-Example of prediction using YOLO ultralytics framework:
-```bash
-yolo predict model=runs/detect/train/weights/best.pt source=images/cb_1.jpg conf=0.1 
-```
----
-# [FYP-LATER] UaNet (Deprecated) ⚠️
-## Training
-* Clone UaNet repository (patched)
-```bash
-# Make sure you cd to breast_cancer_detection first
-# cd breast_cancer_detection
-git clone https://github.com/monajemi-arman/UaNet_2D
-```
-* Prepare dataset
-```bash
-# Convert datasets to images/ masks/
-python -m scripts.convert_dataset -m mask
-# Convert to 3D NRRD files
-python -m legacy.to_3d_nrrd
-```
-* Move dataset to model directory
-```bash
-# While in breast_cancer_detection directory
-mv UaNet-dataset/* UaNet_2D/data/preprocessed/
-# Remove old default configs of UaNet
-mv split/* UaNet_2D/src/split/
-```
-* Start training
-```bash
-cd UaNet_2D/src
-python train.py
-```
+The current YOLO26m detection stage is a separate FYP implementation and should not be confused with the pretrained COCO checkpoint or the paper’s reported results.
