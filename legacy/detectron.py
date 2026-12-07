@@ -23,7 +23,7 @@ from matplotlib.patches import Rectangle
 from matplotlib.widgets import Slider, Button
 from sklearn.metrics import precision_recall_curve
 from torchvision.ops import box_iou
-from filters import ImageFilterProcessor
+from scripts.filters import ImageFilterProcessor
 from detectron2.engine import HookBase
 from detectron2.utils.events import EventStorage
 

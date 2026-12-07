@@ -5,7 +5,7 @@ import sys
 import threading
 
 scripts_to_run = [
-    ("Image inference server", "webapp/web.py", []),
+    ("Image inference server", "app/web.py", []),
     # [FYP-LATER] XAI/classification API is not needed for the detection UI — uncomment to re-enable
     # ("X-AI (classification) server", "classification_model.py", ["-c", "api"]),
     # [FYP-LATER] DICOM converter is not part of the current raster-image demo — uncomment to re-enable
@@ -18,7 +18,7 @@ scripts_to_run = [
 
 processes = []
 
-script_dir = os.path.dirname(os.path.realpath(__file__))
+script_dir = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 def run_script(title, script, args):
     print(f"[OK] Starting {title}...")

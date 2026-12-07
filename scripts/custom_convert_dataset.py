@@ -7,7 +7,7 @@ import pydicom
 import numpy as np
 from io import BytesIO
 from pydicom.pixel_data_handlers.util import apply_voi_lut
-from utils import read_dicom
+from scripts.utils import read_dicom
 from argparse import ArgumentParser
 import matplotlib.pyplot as plt # Added for visualization
 from PIL import Image, ImageDraw, ImageFont # Added for visualization

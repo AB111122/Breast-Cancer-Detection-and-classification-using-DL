@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 from argparse import ArgumentParser
 import cloudpickle as pkl
 from detectron2.modeling import build_model
-from detectron import predict
+from legacy.detectron import predict
 
 detectron_cfg_pkl = 'detectron.cfg.pkl'
 

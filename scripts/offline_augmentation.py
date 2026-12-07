@@ -7,7 +7,7 @@ from tqdm import tqdm
 import argparse
 import multiprocessing
 from pathlib import Path
-from utils import coco_to_yolo
+from scripts.utils import coco_to_yolo
 
 # How many times multiply number of images
 n_times = 3

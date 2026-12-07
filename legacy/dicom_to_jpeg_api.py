@@ -8,7 +8,7 @@ import magic
 import pydicom
 from flask_cors import CORS
 from pydicom.errors import InvalidDicomError
-from utils import read_dicom
+from scripts.utils import read_dicom
 
 API_PORT = 33521
 UPLOAD_FOLDER = 'uploaded_images'

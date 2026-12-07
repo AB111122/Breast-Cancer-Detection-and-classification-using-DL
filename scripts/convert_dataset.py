@@ -18,7 +18,7 @@ from csv import DictReader
 import shutil
 import pandas as pd
 import argparse
-from utils import yolo_to_coco
+from scripts.utils import yolo_to_coco
 import subprocess  # Add this import
 from tqdm import tqdm # Add this import
 
@@ -586,14 +586,14 @@ if split_mode:
             # For YOLO, use COCO conversion for augmentation, then convert back
             if output_choice == 'yolo':
                 subprocess.run([
-                    sys.executable, 'offline_augmentation.py',
+                    sys.executable, '-m', 'scripts.offline_augmentation',
                     '--input_image_folder', image_dir,
                     '--input_annotation_file', coco_json,
                     '--output_image_folder', aug_image_dir,
                     '--output_annotation_file', aug_json,
                     '--append'
                 ], check=True)
-                from utils import coco_to_yolo
+                from scripts.utils import coco_to_yolo
                 coco_to_yolo(aug_json, labels_dir, aug_image_dir)
                 for fname in os.listdir(aug_image_dir):
                     src = os.path.join(aug_image_dir, fname)
@@ -604,7 +604,7 @@ if split_mode:
                 shutil.rmtree(aug_image_dir)
             elif output_choice == 'coco':
                 subprocess.run([
-                    sys.executable, 'offline_augmentation.py',
+                    sys.executable, '-m', 'scripts.offline_augmentation',
                     '--input_image_folder', image_dir,
                     '--input_annotation_file', coco_json,
                     '--output_image_folder', aug_image_dir,

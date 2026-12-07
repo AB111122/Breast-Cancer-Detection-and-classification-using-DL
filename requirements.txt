@@ -13,12 +13,13 @@ scipy
 tqdm
 requests
 
-# [FYP-LATER] Dataset conversion, DICOM utilities, folder watcher, and augmentation dependencies — uncomment to re-enable
+# Active dataset conversion and augmentation dependencies
+# [FYP-LATER] DICOM upload API and folder watcher dependencies — uncomment to re-enable
 # watchdog
-# xmltodict
-# pydicom
-# pandas
-# albumentations
+xmltodict
+pydicom
+pandas
+albumentations
 # python-magic
 # imageio
 # patch

@@ -7,7 +7,9 @@ from pathlib import Path
 from PIL import Image, ImageFilter
 
 class ImageFilterProcessor:
-    def __init__(self, config_file="filter_config.json"):
+    def __init__(self, config_file=None):
+        if config_file is None:
+            config_file = Path(__file__).with_name("filter_config.json")
         self.filters = {
             "canny": self.filter_canny,
             "clahe": self.filter_clahe,

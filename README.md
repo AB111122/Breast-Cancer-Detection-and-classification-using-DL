@@ -14,20 +14,20 @@ The default weights are general-purpose pretrained weights, **not breast-cancer-
 
 ### Windows PowerShell
 ```powershell
-py -3.14 -m venv .venv
+py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-python webapp\web.py
+python app\web.py
 ```
 
 ### Linux
 ```bash
-python3.14 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-python webapp/web.py
+python app/web.py
 ```
 
 Open `http://127.0.0.1:33517`, or check the API from another terminal:
@@ -161,11 +161,11 @@ After converting the datasets to COCO / YOLO style in the next section (Usage),
 you may visualize the standardized dataset using the following methods.
 ### COCO Style dataset
 ```bash
-python visualizer.py -m coco -d train/images -l train.json 
+python -m scripts.visualizer -m coco -d train/images -l train.json
 ```
 ### YOLO Style dataset
 ```bash
-python visualizer.py -m yolo -d train/images -l train/labels 
+python -m scripts.visualizer -m yolo -d train/images -l train/labels
 ```
 
 ![](demo/visualizer.png)
@@ -197,7 +197,7 @@ Then, extract and move the files to this directory so as to have the following i
 
 **5. Convert datasets to YOLO (and COCO) format**
 ```bash
-python convert_dataset.py
+python -m scripts.convert_dataset
 ```
 After completion, images/, labels/, dataset.yaml, annotations.json would be present in the working directory. 
 
@@ -205,13 +205,13 @@ After completion, images/, labels/, dataset.yaml, annotations.json would be pres
 If necessary, you may apply these filters to images using our script: _canny, clahe, gamma, histogram, unsharp  
 You may enter one of the above filters in command line (-f). 
 ```bash
-python filters.py -i PATH_TO_IMAGE_DIRECTORY -o OUTPUT_IMAGE_DIRECTORY -f FILTER_NAME
+python -m scripts.filters -i PATH_TO_IMAGE_DIRECTORY -o OUTPUT_IMAGE_DIRECTORY -f FILTER_NAME
 ```
-# Detectron (Faster R-CNN) 🧠
+# [FYP-LATER] Detectron (Faster R-CNN) 🧠
 ## Train 🚂
 The purpose of detectron.py is to train and evaluate a Faster R-CNN model and predict using detectron2 platform.
 ```bash
-python detectron.py -c train
+python -m legacy.detectron -c train
 ```
 ## Predict 🔮
 * Visualize model prediction
@@ -219,19 +219,19 @@ python detectron.py -c train
 * Filter predictions by confidence score
 ```bash
 # After training is complete
-python detectron.py -c predict -w output/model_final.pth -i <image path>
+python -m legacy.detectron -c predict -w output/model_final.pth -i <image path>
 # -w: path to model weights
 ```
 ![detectron prediction visualizer](demo/detectron_predict_visualize.png)
 
-## Web Application 🌐
+## [FYP-LATER] Legacy Detectron Web Application 🌐
 ### Usage
 1. Run train step as explained above
-2. Copy 'detectron.cfg.pkl' and the last model checkpoint to webapp/model.pth .  
+2. Copy 'detectron.cfg.pkl' and the last model checkpoint to app/model.pth.
 \* Last model checkpoint file name is written in output/last_checkpoint
 3. Run the following:
 ```bash
-cd webapp/
+cd app/
 python web.py
 ```
 4. Then visit http://127.0.0.1:33517
@@ -243,7 +243,7 @@ python web.py
 * Calculate mAP
 * Uses test dataset by default
 ```bash
-python detectron.py -c evaluate -w output/model_final.pth
+python -m legacy.detectron -c evaluate -w output/model_final.pth
 ```
 ![](demo/pr_curve.jpg)
 ### Save predictions in COCO style JSON (optional)
@@ -251,17 +251,17 @@ python detectron.py -c evaluate -w output/model_final.pth
 * All predictions of the test dataset will be written to predicions.json
 * Follows COCO format
 ```bash
-python detectron.py -c evaluate_test_to_coco -w output/model_final.pth
+python -m legacy.detectron -c evaluate_test_to_coco -w output/model_final.pth
 ```
 
-# API Services 🔌
+# Detection API and [FYP-LATER] Legacy Services 🔌
 Over time, this project has grown in size and the following services were added:
 
 ## Object Detection API 🎯 
 This service is behind the webapp as discussed above. Returns detection model results.
 ```bash
 # Run server
-cd webapp/
+cd app/
 python web.py
 
 # Get predictions
@@ -277,13 +277,13 @@ curl -X POST \
   http://localhost:33517/api/v1/predict  # Returns prediction array
 ```
 
-## DICOM to JPEG 🖼️➡️📸 
+## [FYP-LATER] DICOM to JPEG 🖼️➡️📸
 This services supports DICOM in two forms, compressed (gz) or uncompressed (dcm). The file suffix is not important, it automatically checks file type from content to determine whether the file is compressed or not.
 ```bash
 curl -X POST -F 'file=@PATH_TO_FILE' http://localhost:33521/upload
 ```
 
-## Hash Router 🔗 
+## [FYP-LATER] Hash Router 🔗
 In larger projects, in order to prevent repeated image uploads, one first converts the DICOM image to JPEG using the previous API, and then uses the resulting hash id in this router so as not to require a repeated upload of the image for use in each service.  
 The hash router would read the provided hash id and load the image before sending the request to the target API. You pass the hash in both `hash: ...` and `data['file']` in the request to the hash router. (as demonstrated below)
 ```bash
@@ -299,7 +299,7 @@ curl -X POST "http://localhost:33516/route" \
 
 ```
 
-## Watch Folder API 👀 
+## [FYP-LATER] Watch Folder API 👀
 This service watches a specific directory (`watch_folder`) for new DICOM images, converts them to JPEG using `dicom_to_jpeg` API, and returns the paths. This is particularly useful in `hash_router`.
 ```bash
 #List images
@@ -312,26 +312,26 @@ curl "http://localhost:33522/images?count=10&page=1"
 curl "http://localhost:33522/hash_to_original?hash=b3244f7af…" {"original_filename":"something.dcm"}
 ```
 
-# Explainable AI (XAI) Model & API ✨
+# [FYP-LATER] Explainable AI (XAI) Model & API ✨
 First you must train classification model on the data.  
 The datasets contain data suitable for object detection. Therefore, you must first convert into classification dataset:
 * **Convert dataset for classification**
 ```bash
-python coco_to_classification.py train.json train_class.json
+python -m legacy.coco_to_classification train.json train_class.json
 ```
 * **Train classification model** 
 ```bash
-python classification_model.py -a train_class.json -d train/images --save_dir classification_output -c train
+python -m legacy.classification_model -a train_class.json -d train/images --save_dir classification_output -c train
 ```
 
 * **Generate XAI**
 ```bash
-python classification_model.py --save_dir classification_output -c predict -i train/images/cb_1.jpg
+python -m legacy.classification_model --save_dir classification_output -c predict -i train/images/cb_1.jpg
 ```
 
 * **Run & Test API**
 ```bash
-python classification_model.py --save_dir classification_output -c api
+python -m legacy.classification_model --save_dir classification_output -c api
 
 # Save sample to heatmap.jpg
 curl -X POST -F "file=@test/images/20586986.jpg" http://localhost:33519/predict | jq -r '.activation_map' | base64 -d >~/heatmap.jpg
@@ -355,7 +355,7 @@ Example of prediction using YOLO ultralytics framework:
 yolo predict model=runs/detect/train/weights/best.pt source=images/cb_1.jpg conf=0.1 
 ```
 ---
-# UaNet (Deprecated) ⚠️
+# [FYP-LATER] UaNet (Deprecated) ⚠️
 ## Training
 * Clone UaNet repository (patched)
 ```bash
@@ -366,9 +366,9 @@ git clone https://github.com/monajemi-arman/UaNet_2D
 * Prepare dataset
 ```bash
 # Convert datasets to images/ masks/
-python convert_dataset.py -m mask
+python -m scripts.convert_dataset -m mask
 # Convert to 3D NRRD files
-python to_3d_nrrd.py
+python -m legacy.to_3d_nrrd
 ```
 * Move dataset to model directory
 ```bash

@@ -21,7 +21,7 @@ dataset.yaml
 *.cache
 runs/
 UaNet-dataset/
-models/
+models/*.pt
 train.json
 test.json
 val.json
@@ -37,6 +37,7 @@ classification_output/
 *_class.json
 activation_map.png
 uploaded_images/
+uploads/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -161,7 +162,7 @@ celerybeat.pid
 
 # Environments
 .env
-.venv
+.venv/
 env/
 venv/
 ENV/
