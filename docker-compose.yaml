@@ -16,7 +16,7 @@ services:
     working_dir: "/breast_cancer_detection"
     volumes:
       - ./:/breast_cancer_detection
-    command: "python app/web.py"
+    command: "python -m app.web"
     restart: unless-stopped
     deploy:
       resources:

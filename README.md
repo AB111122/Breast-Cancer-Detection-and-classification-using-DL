@@ -18,7 +18,7 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-python app\web.py
+python -m app.web
 ```
 
 ### Linux
@@ -27,7 +27,7 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-python app/web.py
+python -m app.web
 ```
 
 Open `http://127.0.0.1:33517`, or check the API from another terminal:
@@ -231,8 +231,7 @@ python -m legacy.detectron -c predict -w output/model_final.pth -i <image path>
 \* Last model checkpoint file name is written in output/last_checkpoint
 3. Run the following:
 ```bash
-cd app/
-python web.py
+python -m app.web
 ```
 4. Then visit http://127.0.0.1:33517
   
@@ -261,8 +260,7 @@ Over time, this project has grown in size and the following services were added:
 This service is behind the webapp as discussed above. Returns detection model results.
 ```bash
 # Run server
-cd app/
-python web.py
+python -m app.web
 
 # Get predictions
 curl -X POST \

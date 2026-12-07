@@ -5,7 +5,7 @@ from flask_cors import CORS
 from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 import io
 import base64
-from infer import ModelUnavailableError, Predictor
+from app.infer import ModelUnavailableError, Predictor
 from waitress import serve
 
 # Host and port for waitress server

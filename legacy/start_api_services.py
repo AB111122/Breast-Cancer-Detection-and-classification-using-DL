@@ -1,35 +1,40 @@
-import os.path
 import signal
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 scripts_to_run = [
-    ("Image inference server", "app/web.py", []),
+    ("Image inference server", "app.web", []),
     # [FYP-LATER] XAI/classification API is not needed for the detection UI — uncomment to re-enable
-    # ("X-AI (classification) server", "classification_model.py", ["-c", "api"]),
+    # ("X-AI (classification) server", "legacy.classification_model", ["-c", "api"]),
     # [FYP-LATER] DICOM converter is not part of the current raster-image demo — uncomment to re-enable
-    # ("DICOM to JPEG converter server", "dicom_to_jpeg_api.py", []),
+    # ("DICOM to JPEG converter server", "legacy.dicom_to_jpeg_api", []),
     # [FYP-LATER] Hash router is an optional integration service — uncomment to re-enable
-    # ("Hash router server", "hash_router.py", []),
+    # ("Hash router server", "legacy.hash_router", []),
     # [FYP-LATER] DICOM folder watcher is an optional integration service — uncomment to re-enable
-    # ("Watchdog for DICOM folder", "watch_images_dir.py", [])
+    # ("Watchdog for DICOM folder", "legacy.watch_images_dir", [])
 ]
 
 processes = []
+project_root = Path(__file__).resolve().parent.parent
 
-script_dir = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-
-def run_script(title, script, args):
+def run_script(title, module, args):
     print(f"[OK] Starting {title}...")
-    cmd = [sys.executable, script] + args
-    process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    cmd = [sys.executable, "-m", module] + args
+    process = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=project_root,
+    )
     processes.append(process)
     stdout, stderr = process.communicate()
-    print(f"Output of {title} ({script}):")
+    print(f"Output of {title} ({module}):")
     print(stdout)
     if stderr:
-        print(f"Error in {title} ({script}):")
+        print(f"Error in {title} ({module}):")
         print(stderr)
 
 
@@ -40,13 +45,12 @@ def signal_handler(sig, frame):
     sys.exit(0)
 
 
-def main(scripts_to_run):
+def main(modules_to_run):
     signal.signal(signal.SIGINT, signal_handler)
 
     threads = []
-    for title, script, args in scripts_to_run:
-        script = os.path.join(script_dir, script)
-        thread = threading.Thread(target=run_script, args=(title, script, args))
+    for title, module, args in modules_to_run:
+        thread = threading.Thread(target=run_script, args=(title, module, args))
         threads.append(thread)
         thread.start()
 
