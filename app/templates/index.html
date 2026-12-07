@@ -1,205 +1,105 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Breast Cancer Detection</title>
-    <!-- Import Materialize CSS -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/materialize/1.0.0/css/materialize.min.css">
-    <!-- Import Font Awesome for icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-    <style>
-        .container {
-            max-width: 70%;
-            margin: auto;
-            padding: 20px;
-        }
-        h2, h4 {
-            color: #2c3e50;
-        }
-        .image-container {
-            margin-top: 30px;
-            text-align: center;
-        }
-        .image-container h4 {
-            margin-bottom: 15px;
-        }
-        .image-container img {
-            border: 2px solid #ddd;
-            border-radius: 8px;
-            padding: 5px;
-        }
-        .btn {
-            background-color: #3498db;
-        }
-        .btn:hover {
-            background-color: #2980b9;
-        }
-        .separator {
-            border-top: 2px solid #ccc;
-            margin-top: 30px;
-            margin-bottom: 30px;
-        }
-        .demo-images img {
-            border: 1px solid #ddd;
-            margin-bottom: 20px;
-        }
-        #zoomed-image {
-            max-width: 100%;
-            height: auto;
-        }
-        .image-row {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 20px; /* Space between image sets */
-            margin-bottom: 40px; /* Space between rows of results */
-            border: 1px solid #eee;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-        }
-        .image-set {
-            flex: 1 1 300px; /* Allow items to grow/shrink, min-width 300px */
-            text-align: center;
-            min-width: 250px; /* Ensure images don't get too small */
-        }
-        .image-set img {
-            max-width: 100%;
-            height: auto;
-            display: block; /* Remove extra space below image */
-            margin: 0 auto 10px auto; /* Center image and add space below */
-        }
-        .image-set h5 {
-            margin-top: 0;
-            margin-bottom: 10px;
-            color: #333;
-        }
-        .image-set .predictions-list {
-            text-align: left;
-            max-height: 150px; /* Limit height for predictions list */
-            overflow-y: auto; /* Add scroll if predictions are too many */
-            border: 1px solid #eee;
-            padding: 10px;
-            border-radius: 5px;
-            background-color: #f9f9f9;
-            margin-top: 10px;
-        }
-        .image-set .predictions-list p {
-            margin: 0;
-            font-size: 0.9em;
-            color: #555;
-        }
-        .image-set .predictions-list p:not(:last-child) {
-            margin-bottom: 5px;
-        }
-        .error-message {
-            color: red;
-            font-weight: bold;
-            margin-top: 10px;
-        }
-    </style>
-</head>
-<body>
-<div class="container">
-    <h2 class="center-align">Breast Cancer Detection</h2>
-    <div class="card-panel amber lighten-4">
-        <strong>Model limitation:</strong> The default <code>yolo26m.pt</code> weights are pretrained on general
-        images and are <strong>not breast-cancer-trained</strong>. TODO: set <code>MODEL_PATH</code> to your
-        fine-tuned breast-cancer weights before interpreting detections.
+{% extends "base.html" %}
+{% set page_title = "Detect" %}
+{% set active_page = "detect" %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">YOLO26m detection</p>
+    <h1>Detect regions of interest</h1>
+    <p>Upload mammography images to view model detections, confidence scores, coordinates, and inference timing.</p>
+</section>
+
+<section class="panel upload-panel">
+    <h2>Run image detection</h2>
+    <form method="post" enctype="multipart/form-data" data-detection-form>
+        <label class="upload-zone" id="upload-zone" for="image-files">
+            <span>
+                <span class="upload-icon" aria-hidden="true">＋</span>
+                <span class="upload-title">Drop images here or choose files</span>
+                <span class="upload-hint">JPG, JPEG, or PNG · select one or more images</span>
+                <span class="file-list" id="file-list" aria-live="polite"></span>
+            </span>
+            <input id="image-files" type="file" name="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple required>
+        </label>
+
+        <div class="control-row">
+            <div class="confidence-control">
+                <label class="confidence-label" for="confidence">
+                    <span>Confidence threshold</span>
+                    <output id="confidence-value" for="confidence">{{ "%.2f"|format(confidence) }}</output>
+                </label>
+                <input id="confidence" type="range" name="confidence" min="0" max="1" step="0.01" value="{{ confidence }}">
+                <div class="confidence-scale"><span>0.00 · more detections</span><span>1.00 · fewer detections</span></div>
+            </div>
+            <label class="toggle-control" for="preprocess">
+                <input id="preprocess" type="checkbox" name="preprocess" value="true" {% if selected_preprocess %}checked{% endif %}>
+                <span>Enable preprocessing (resize, normalize, CLAHE)</span>
+            </label>
+        </div>
+
+        <button class="primary-button" type="submit">
+            <span class="button-label">Run detection</span>
+            <span class="spinner hidden" aria-hidden="true"></span>
+        </button>
+    </form>
+
+    {% if message %}<p class="form-message" role="status">{{ message }}</p>{% endif %}
+</section>
+
+{% if all_results %}
+<section aria-labelledby="results-title">
+    <div class="results-heading">
+        <div><p class="eyebrow">Inference output</p><h2 id="results-title">Detection results</h2></div>
+        <span class="image-count">{{ all_results|length }} image{% if all_results|length != 1 %}s{% endif %} processed</span>
     </div>
-    <div class="row">
-        <form class="col s12" method="post" enctype="multipart/form-data">
-            <div class="row">
-                <h5>Choose image(s)...</h5>
-                <div class="input-field col s12">
-                    <input type="file" id="file" name="file" multiple required>
+    <div class="result-list">
+        {% for result in all_results %}
+        <article class="result-card">
+            <h3>{{ result.filename }}</h3>
+            {% if result.error %}
+            <p class="form-message error-card" role="alert">{{ result.error }}</p>
+            {% else %}
+            <div class="result-summary">
+                <span class="summary-chip">{{ result.predictions|length }} detection{% if result.predictions|length != 1 %}s{% endif %}</span>
+                <span class="summary-chip">Inference: {% if result.inference_time_seconds is not none %}{{ "%.3f"|format(result.inference_time_seconds) }} s{% else %}Not recorded{% endif %}</span>
+            </div>
+            <div class="image-comparison">
+                <div class="image-panel">
+                    <h4>Original image</h4>
+                    <img class="zoomable" src="data:image/jpeg;base64,{{ result.original_image }}" alt="Original image: {{ result.filename }}">
+                </div>
+                <div class="image-panel">
+                    <h4>YOLO26m detection</h4>
+                    <img class="zoomable" src="data:image/jpeg;base64,{{ result.inferred_image }}" alt="Annotated detection result: {{ result.filename }}">
                 </div>
             </div>
-            <div class="row">
-                <h5>Optional: Upload COCO JSON for ground truth annotations</h5>
-                <div class="input-field col s12">
-                    <input type="file" id="gt_file" name="gt_file">
-                </div>
+            {% if result.predictions %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Class</th><th>Confidence</th><th>X min</th><th>Y min</th><th>X max</th><th>Y max</th></tr>
+                    </thead>
+                    <tbody>
+                    {% for detection in result.predictions %}
+                        <tr>
+                            <th scope="row">{{ detection.class_name }}</th>
+                            <td>{{ "%.3f"|format(detection.confidence) }}</td>
+                            <td>{{ "%.1f"|format(detection.box.x_min) }}</td>
+                            <td>{{ "%.1f"|format(detection.box.y_min) }}</td>
+                            <td>{{ "%.1f"|format(detection.box.x_max) }}</td>
+                            <td>{{ "%.1f"|format(detection.box.y_max) }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
             </div>
-            <div class="row">
-                <div class="input-field col s12">
-                    <button class="btn waves-effect waves-light" type="submit" name="action">Upload</button>
-                </div>
-            </div>
-        </form>
-        {% if message %}
-            <p class="center-align">{{ message }}</p>
-        {% endif %}
-
-        {% if all_results %}
-        <div class="separator"></div>
-        <h4 class="center-align">Detection Results</h4>
-            {% for result in all_results %}
-            <div class="image-row">
-                <h5 class="col s12 center-align">{{ result.filename }}</h5>
-                {% if result.error %}
-                    <p class="col s12 center-align error-message">{{ result.error }}</p>
-                {% else %}
-                    <div class="col s12 m4 image-set">
-                        <h5>Input</h5>
-                        <img class="responsive-img zoomable" src="data:image/jpeg;base64,{{ result.original_image }}" alt="Original">
-                    </div>
-                    {% if result.ground_truth_image %}
-                    <div class="col s12 m4 image-set">
-                        <h5>Ground Truth</h5>
-                        <img class="responsive-img zoomable" src="data:image/jpeg;base64,{{ result.ground_truth_image }}" alt="Ground Truth">
-                    </div>
-                    {% endif %}
-                    <div class="col s12 m4 image-set">
-                        <h5>Prediction</h5>
-                        <img class="responsive-img zoomable" src="data:image/jpeg;base64,{{ result.inferred_image }}" alt="Prediction">
-                        <a href="data:image/jpeg;base64,{{ result.inferred_image }}" download="{{ result.filename.split('.')[0] }}_prediction.jpg"
-                           class="waves-effect waves-light btn">Download</a>
-                        {% if result.predictions %}
-                            <div class="predictions-list">
-                                <h6>Predictions:</h6>
-                                {% for pred in result.predictions %}
-                                    <p>{{ pred.class_name }} — Confidence: {{ "%.2f"|format(pred.confidence) }}</p>
-                                {% endfor %}
-                            </div>
-                        {% else %}
-                            <p>No predictions found.</p>
-                        {% endif %}
-                    </div>
-                {% endif %}
-            </div>
-            {% endfor %}
-        {% endif %}
+            {% else %}
+            <p class="no-detections">No detections were returned at this confidence threshold.</p>
+            {% endif %}
+            {% endif %}
+        </article>
+        {% endfor %}
     </div>
-</div>
-
-<!-- Modal for Zoom -->
-<div id="modal-container" class="modal">
-    <div class="modal-content">
-        <img id="zoomed-image" class="responsive-img">
-        <span id="close-modal" class="modal-close">&times;</span>
-    </div>
-</div>
-
-<!-- Materialize JS -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/materialize/1.0.0/js/materialize.min.js"></script>
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        // Initialize modals
-        const elems = document.querySelectorAll('.modal');
-        M.Modal.init(elems);
-
-        // Zoom functionality
-        document.querySelectorAll('.zoomable').forEach(image => {
-            image.addEventListener('click', function() {
-                const zoomedImage = document.getElementById('zoomed-image');
-                zoomedImage.setAttribute('src', this.getAttribute('src'));
-                const modalInstance = M.Modal.getInstance(document.getElementById('modal-container'));
-                modalInstance.open();
-            });
-        });
-    });
-</script>
-</body>
-</html>
+</section>
+{% endif %}
+{% endblock %}

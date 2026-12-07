@@ -1,10 +1,12 @@
+import base64
+import io
 import json
+from pathlib import Path
+
 import numpy as np
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, jsonify, render_template, request, send_from_directory
 from flask_cors import CORS
 from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
-import io
-import base64
 from app.infer import ModelUnavailableError, Predictor
 from waitress import serve
 
@@ -18,7 +20,10 @@ app = Flask(__name__)
 CORS(app, resources={r"/*": {"origins": "*"}})
 
 # Allowed file extensions
-ALLOWED_EXTENSIONS = {'jpg', 'jpeg', 'png', 'nrrd'}
+ALLOWED_EXTENSIONS = {'jpg', 'jpeg', 'png'}
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+RESULTS_DIRECTORY = PROJECT_ROOT / 'results'
+PLOTS_DIRECTORY = RESULTS_DIRECTORY / 'plots'
 
 predictor = Predictor()
 
@@ -95,7 +100,14 @@ def draw_boxes(image, annotations):
     return image
 
 
-def process_image(file, gt_file=None, gt_json=None, infer_model=True):
+def process_image(
+    file,
+    gt_file=None,
+    gt_json=None,
+    infer_model=True,
+    preprocess=None,
+    conf_threshold=None,
+):
     try:
         file.stream.seek(0)
         with Image.open(file.stream) as source_image:
@@ -138,11 +150,17 @@ def process_image(file, gt_file=None, gt_json=None, infer_model=True):
 
     inferred_data = None
     predictions = []
+    inference_time_seconds = None
     if infer_model:
         image_array = np.array(img)
-        inferred_array, preds = predictor.infer(image_array, details=True)
-        predictions = preds
-        img_inferred = Image.fromarray(inferred_array)
+        inference_result = predictor.predict(
+            image_array,
+            preprocess=preprocess,
+            conf_threshold=conf_threshold,
+        )
+        predictions = inference_result.detections
+        inference_time_seconds = inference_result.inference_time_seconds
+        img_inferred = Image.fromarray(inference_result.annotated_image)
         inferred_output = io.BytesIO()
         img_inferred.save(inferred_output, format='JPEG')
         inferred_data = base64.b64encode(inferred_output.getvalue()).decode('utf-8')
@@ -151,13 +169,57 @@ def process_image(file, gt_file=None, gt_json=None, infer_model=True):
         "original_image": image_data_orig,
         "ground_truth_image": gt_data,
         "inferred_image": inferred_data,
-        "predictions": predictions
+        "predictions": predictions,
+        "inference_time_seconds": inference_time_seconds,
     }
+
+
+def parse_preprocess(value, default=None):
+    if value is None:
+        return default
+    normalized = value.strip().lower()
+    if normalized not in {'true', 'false'}:
+        raise ValueError("Preprocessing must be either true or false.")
+    return normalized == 'true'
+
+
+def parse_confidence(value):
+    if value is None or value == '':
+        return None
+    try:
+        confidence = float(value)
+    except ValueError as exc:
+        raise ValueError("Confidence threshold must be a number between 0 and 1.") from exc
+    if not 0 <= confidence <= 1:
+        raise ValueError("Confidence threshold must be between 0 and 1.")
+    return confidence
+
+
+def load_metrics():
+    metrics_path = RESULTS_DIRECTORY / 'metrics.json'
+    if not metrics_path.is_file():
+        return None
+    with metrics_path.open(encoding='utf-8') as metrics_file:
+        metrics = json.load(metrics_file)
+    if not isinstance(metrics, dict):
+        raise ValueError(f"Evaluation metrics must contain a JSON object: {metrics_path}")
+    return metrics
 
 
 @app.route('/api/v1/health', methods=['GET'])
 def health():
     return jsonify({"status": "success", "message": "API is running"}), 200
+
+
+@app.route('/api/v1/metrics', methods=['GET'])
+def api_metrics():
+    metrics = load_metrics()
+    if metrics is None:
+        return jsonify({
+            "status": "error",
+            "message": "No evaluation metrics are available yet. Run the detection training and evaluation commands first.",
+        }), 404
+    return jsonify(metrics), 200
 
 
 @app.route('/api/v1/predict', methods=['POST'])
@@ -173,11 +235,25 @@ def predict():
         if not allowed_file(file.filename):
             return jsonify({"status": "error", "message": "Invalid file format"}), 400
 
+    try:
+        preprocess = parse_preprocess(request.form.get('preprocess'))
+        conf_threshold = parse_confidence(
+            request.form.get('conf_threshold', request.form.get('confidence'))
+        )
+    except ValueError as error:
+        return jsonify({"status": "error", "message": str(error)}), 400
+
     if len(files) == 1:
         file = files[0]
         gt_file = request.files.get('gt_file')
         try:
-            result = process_image(file, gt_file=gt_file, infer_model=True)
+            result = process_image(
+                file,
+                gt_file=gt_file,
+                infer_model=True,
+                preprocess=preprocess,
+                conf_threshold=conf_threshold,
+            )
             response = {
                 "status": "success",
                 "message": "Inference successful",
@@ -185,7 +261,8 @@ def predict():
                     "original_image": result['original_image'],
                     "ground_truth_image": result['ground_truth_image'],
                     "inferred_image": result['inferred_image'],
-                    "predictions": result['predictions']
+                    "predictions": result['predictions'],
+                    "inference_time_seconds": result['inference_time_seconds'],
                 }
             }
             return jsonify(response), 200
@@ -205,13 +282,20 @@ def predict():
         results = []
         for file in files:
             try:
-                result = process_image(file, gt_json=gt_json, infer_model=True)
+                result = process_image(
+                    file,
+                    gt_json=gt_json,
+                    infer_model=True,
+                    preprocess=preprocess,
+                    conf_threshold=conf_threshold,
+                )
                 results.append({
                     "filename": file.filename,
                     "original_image": result['original_image'],
                     "ground_truth_image": result['ground_truth_image'],
                     "inferred_image": result['inferred_image'],
-                    "predictions": result['predictions']
+                    "predictions": result['predictions'],
+                    "inference_time_seconds": result['inference_time_seconds'],
                 })
             except Exception as e:
                 return api_error_response(e, prefix=f"Error processing {file.filename}: ")
@@ -257,56 +341,117 @@ def ground_truth():
 # Front-end Endpoint
 @app.route('/', methods=['GET', 'POST'])
 def upload_file():
+    message = None
+    all_results = None
+    selected_preprocess = predictor.preprocess_enabled
+    confidence = predictor.conf_threshold
     if request.method == 'POST':
         files = request.files.getlist('file')
-        gt_file = request.files.get('gt_file')
 
         if not files or all(f.filename == '' for f in files):
-            return render_template('index.html', message='No selected file(s)')
+            message = 'Choose one or more JPG, JPEG, or PNG images.'
+            return render_template(
+                'index.html',
+                message=message,
+                selected_preprocess=selected_preprocess,
+                confidence=confidence,
+                using_default_weights=predictor.using_default_weights,
+            )
 
         # Check if all files are allowed
         for f in files:
             if not allowed_file(f.filename):
-                return render_template('index.html', message=f'Invalid file format for {f.filename}')
+                message = f'Unsupported file format for {f.filename}. Upload a JPG, JPEG, or PNG image.'
+                return render_template(
+                    'index.html',
+                    message=message,
+                    selected_preprocess=selected_preprocess,
+                    confidence=confidence,
+                    using_default_weights=predictor.using_default_weights,
+                )
 
-        gt_json = None
-        if gt_file and gt_file.filename.endswith('.json'):
-            try:
-                gt_json = json.load(gt_file)
-            except Exception as e:
-                return render_template('index.html', message=f"Error loading GT JSON: {str(e)}")
+        try:
+            confidence = parse_confidence(request.form.get('confidence'))
+            if confidence is None:
+                confidence = predictor.conf_threshold
+            selected_preprocess = parse_preprocess(
+                request.form.get('preprocess'),
+                default=False,
+            )
+        except ValueError as error:
+            return render_template(
+                'index.html',
+                message=str(error),
+                selected_preprocess=selected_preprocess,
+                confidence=confidence,
+                using_default_weights=predictor.using_default_weights,
+            )
 
         all_results = []
         for file in files:
-            if file and allowed_file(file.filename):
-                try:
-                    # Pass gt_json to process_image for consistent handling of ground truth across multiple images
-                    result = process_image(file, gt_json=gt_json, infer_model=True)
-                    all_results.append({
-                        "filename": file.filename,
-                        "original_image": result['original_image'],
-                        "ground_truth_image": result['ground_truth_image'],
-                        "inferred_image": result['inferred_image'],
-                        "predictions": result['predictions']
-                    })
-                except Exception as e:
-                    all_results.append({
-                        "filename": file.filename,
-                        "error": f"Error processing {file.filename}: {str(e)}"
-                    })
-            else:
+            try:
+                result = process_image(
+                    file,
+                    infer_model=True,
+                    preprocess=selected_preprocess,
+                    conf_threshold=confidence,
+                )
                 all_results.append({
                     "filename": file.filename,
-                    "error": f"Invalid file format for {file.filename}"
+                    **result,
+                })
+            except (InvalidImageError, ModelUnavailableError, ValueError, RuntimeError) as error:
+                app.logger.warning("Could not process uploaded image %s: %s", file.filename, error)
+                all_results.append({
+                    "filename": file.filename,
+                    "error": str(error),
                 })
 
-        return render_template(
-            'index.html',
-            message='Files uploaded successfully',
-            all_results=all_results
-        )
+        message = 'Detection complete.'
 
-    return render_template('index.html')
+    return render_template(
+        'index.html',
+        message=message,
+        all_results=all_results,
+        selected_preprocess=selected_preprocess,
+        confidence=confidence,
+        using_default_weights=predictor.using_default_weights,
+    )
+
+
+@app.route('/performance', methods=['GET'])
+def performance():
+    metrics = load_metrics()
+    plot_files = {
+        'Training curves': 'results.png',
+        'PR curve': 'PR_curve.png',
+        'F1 curve': 'F1_curve.png',
+        'Confusion matrix': 'confusion_matrix.png',
+    }
+    available_plots = {
+        label: filename
+        for label, filename in plot_files.items()
+        if (PLOTS_DIRECTORY / filename).is_file()
+    }
+    return render_template(
+        'performance.html',
+        metrics=metrics,
+        available_plots=available_plots,
+        using_default_weights=predictor.using_default_weights,
+    )
+
+
+@app.route('/pipeline', methods=['GET'])
+def pipeline():
+    return render_template(
+        'pipeline.html',
+        using_default_weights=predictor.using_default_weights,
+    )
+
+
+@app.route('/results/plots/<path:filename>', methods=['GET'])
+def result_plot(filename):
+    return send_from_directory(PLOTS_DIRECTORY, filename)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>{{ page_title }} · Breast Cancer Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('upload_file') }}">
+            <span class="brand-mark" aria-hidden="true">BC</span>
+            <span>Breast Cancer Detection<small>AI-assisted FYP prototype</small></span>
+        </a>
+        <nav class="main-nav" aria-label="Main navigation">
+            <a href="{{ url_for('upload_file') }}" {% if active_page == 'detect' %}aria-current="page"{% endif %}>Detect</a>
+            <a href="{{ url_for('performance') }}" {% if active_page == 'performance' %}aria-current="page"{% endif %}>Model performance</a>
+            <a href="{{ url_for('pipeline') }}" {% if active_page == 'pipeline' %}aria-current="page"{% endif %}>Pipeline / About</a>
+        </nav>
+    </header>
+
+    <main class="page-shell">
+        {% if using_default_weights %}
+        <aside class="notice notice-warning" role="status">
+            <strong>Pretrained weights active:</strong> <code>yolo26m.pt</code> is pretrained on COCO general-purpose images,
+            not breast-cancer data. Detection output is not clinically meaningful until fine-tuned weights are configured.
+        </aside>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+        <strong>Medical disclaimer:</strong> Decision-support prototype, not a medical diagnosis.
+    </footer>
+
+    <dialog class="image-dialog" id="image-dialog" aria-label="Enlarged evaluation plot">
+        <button class="dialog-close" type="button" aria-label="Close image">Close</button>
+        <img src="" alt="Enlarged plot">
+    </dialog>
+    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>

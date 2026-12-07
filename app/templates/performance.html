@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% set page_title = "Model performance" %}
+{% set active_page = "performance" %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">Evaluation</p>
+    <h1>Model performance</h1>
+    <p>Validation and test metrics, class-level results, and plots exported by the YOLO evaluation run.</p>
+</section>
+
+{% if not metrics %}
+<section class="empty-state">
+    <div class="empty-icon" aria-hidden="true">↗</div>
+    <h2>No trained model evaluated yet</h2>
+    <p>Run training and evaluation on your prepared dataset. This page only displays values written by the evaluation script.</p>
+    <pre><code>python -m src.detection.train --data dataset.yaml
+python -m src.detection.evaluate --data dataset.yaml --model models/best.pt</code></pre>
+</section>
+{% else %}
+<section class="info-grid" aria-label="Model and dataset information">
+    <article class="info-card"><span>Model</span><strong>{{ metrics.model_name|default("Not recorded", true) }}</strong></article>
+    <article class="info-card"><span>Dataset</span><strong>{{ metrics.dataset_name|default("Not recorded", true) }}</strong></article>
+    <article class="info-card"><span>Epochs</span><strong>{{ metrics.epochs if metrics.epochs is not none else "Not recorded" }}</strong></article>
+    <article class="info-card"><span>Image size</span><strong>{{ metrics.imgsz|default("Not recorded", true) }}</strong></article>
+    <article class="info-card"><span>Train images</span><strong>{{ metrics.images.get("train", "Not recorded") }}</strong></article>
+    <article class="info-card"><span>Validation images</span><strong>{{ metrics.images.get("val", "Not recorded") }}</strong></article>
+    <article class="info-card"><span>Test images</span><strong>{{ metrics.images.get("test", "Not recorded") }}</strong></article>
+    <article class="info-card"><span>Evaluated</span><strong>{{ metrics.date|default("Not recorded", true) }}</strong></article>
+</section>
+
+{% for split_key, split_label in [("val", "Validation"), ("test", "Test")] %}
+    {% set split_metrics = metrics.splits.get(split_key) %}
+    {% if split_metrics %}
+    <section class="performance-section">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">{{ split_label }} split</p>
+                <h2>{{ split_label }} metrics</h2>
+            </div>
+            <span class="image-count">{{ split_metrics.images }} images</span>
+        </div>
+        <div class="metric-grid">
+            <article class="metric-card"><span>Precision</span><strong>{{ "%.3f"|format(split_metrics.precision) }}</strong></article>
+            <article class="metric-card"><span>Recall</span><strong>{{ "%.3f"|format(split_metrics.recall) }}</strong></article>
+            <article class="metric-card"><span>F1</span><strong>{{ "%.3f"|format(split_metrics.f1) }}</strong></article>
+            <article class="metric-card"><span>mAP@0.5</span><strong>{{ "%.3f"|format(split_metrics.map50) }}</strong></article>
+            <article class="metric-card"><span>mAP@0.5:0.95</span><strong>{{ "%.3f"|format(split_metrics.map50_95) }}</strong></article>
+            <article class="metric-card"><span>Inference / image</span><strong>{% if split_metrics.inference_time_ms_per_image is not none %}{{ "%.2f"|format(split_metrics.inference_time_ms_per_image) }} ms{% else %}Not recorded{% endif %}</strong></article>
+        </div>
+    </section>
+    {% endif %}
+{% endfor %}
+
+{% set validation_metrics = metrics.splits.get("val") %}
+{% if validation_metrics and validation_metrics.per_class_ap %}
+<section class="performance-section">
+    <div class="section-heading">
+        <div><p class="eyebrow">Validation split</p><h2>Per-class average precision</h2></div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>AP@0.5</th><th>AP@0.5:0.95</th></tr></thead>
+            <tbody>
+            {% for class_metrics in validation_metrics.per_class_ap %}
+                <tr>
+                    <th scope="row">{{ class_metrics.class_name }}</th>
+                    <td>{{ "%.3f"|format(class_metrics.precision) }}</td>
+                    <td>{{ "%.3f"|format(class_metrics.recall) }}</td>
+                    <td>{{ "%.3f"|format(class_metrics.ap50) }}</td>
+                    <td>{{ "%.3f"|format(class_metrics.ap50_95) }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+{% if available_plots %}
+<section class="performance-section">
+    <div class="section-heading">
+        <div><p class="eyebrow">Generated artifacts</p><h2>Evaluation plots</h2></div>
+        <p class="muted">Select a plot to enlarge it.</p>
+    </div>
+    <div class="plot-grid">
+        {% for plot_label, filename in available_plots.items() %}
+        <figure class="plot-card">
+            <button type="button" class="plot-button" data-zoom-src="{{ url_for('result_plot', filename=filename) }}">
+                <img src="{{ url_for('result_plot', filename=filename) }}" alt="{{ plot_label }}">
+            </button>
+            <figcaption>{{ plot_label }}</figcaption>
+        </figure>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

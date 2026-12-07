@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% set page_title = "Pipeline / About" %}
+{% set active_page = "pipeline" %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">Project overview</p>
+    <h1>AI-Assisted Breast Cancer Detection and Classification</h1>
+    <p>Final Year Project · Bahria University</p>
+</section>
+
+<section class="pipeline-panel">
+    <div class="section-heading">
+        <div><p class="eyebrow">Proposal pipeline</p><h2>Development stages</h2></div>
+        <span class="status-pill">Detection stage</span>
+    </div>
+    <ol class="pipeline-steps">
+        <li class="pipeline-step complete">
+            <span class="step-marker" aria-hidden="true">✓</span>
+            <div><h3>Preprocessing</h3><p>Resize, normalize, and optionally enhance contrast with CLAHE.</p><span class="step-status">Active</span></div>
+        </li>
+        <li class="pipeline-step complete">
+            <span class="step-marker" aria-hidden="true">✓</span>
+            <div><h3>Tumor detection</h3><p>YOLO26m inference, training, and evaluation.</p><span class="step-status">Active</span></div>
+        </li>
+        <li class="pipeline-step planned">
+            <span class="step-marker" aria-hidden="true">···</span>
+            <div><h3>Tumor segmentation</h3><p>U-Net segmentation module.</p><span class="step-status">Planned · FYP-LATER</span></div>
+        </li>
+        <li class="pipeline-step planned">
+            <span class="step-marker" aria-hidden="true">···</span>
+            <div><h3>Classification</h3><p>DenseNet121 classification module.</p><span class="step-status">Planned · FYP-LATER</span></div>
+        </li>
+        <li class="pipeline-step planned">
+            <span class="step-marker" aria-hidden="true">···</span>
+            <div><h3>Explainability</h3><p>Grad-CAM visual explanations.</p><span class="step-status">Planned · FYP-LATER</span></div>
+        </li>
+        <li class="pipeline-step planned">
+            <span class="step-marker" aria-hidden="true">···</span>
+            <div><h3>Reporting</h3><p>Automated report generation.</p><span class="step-status">Planned · FYP-LATER</span></div>
+        </li>
+    </ol>
+</section>
+
+<section class="about-grid">
+    <article class="info-card">
+        <p class="eyebrow">Project team</p>
+        <h2>Bahria University FYP team</h2>
+        <p class="muted">Team member names can be added here when provided.</p>
+    </article>
+    <article class="info-card">
+        <p class="eyebrow">Scope</p>
+        <h2>Detection prototype</h2>
+        <p class="muted">This interface currently covers preprocessing and object detection. Later pipeline stages are placeholders only.</p>
+    </article>
+</section>
+{% endblock %}
